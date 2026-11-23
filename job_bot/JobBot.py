@@ -11,6 +11,7 @@ from . import globals
 from . import debug
 from . import filtering
 from . import notification
+from . import location_enrichment
 from .hiring_profile import HiringProfileModel,load_profile
 from .debug import log
 from .job_model import JobModel
@@ -50,7 +51,7 @@ async def main(days_since_job_posted: int,
         #rules_cfg = filtering.load_scoring_rules()
         #filter_check = filtering.run_quick_filter(FAST_FILTER_MODEL, job,rules_cfg)      
          
-        filter_check = filtering.run_hiring_rules(profile.hiring_rules,job.title,job.description,job.location)
+        filter_check = filtering.run_hiring_rules(profile.hiring_rules,job.title,job.description,job.location,job.location_details)
         
         if filter_check["match_status"] == "MATCH":
             log(Fore.GREEN +f" └──> [PASSED] Score:{filter_check['total_score']} Reason: {filter_check['reason']} " +Style.RESET_ALL)
@@ -74,6 +75,8 @@ async def main(days_since_job_posted: int,
                 "job_title": job.title,
                 "company": job.company,
                 "location": job.location,
+                # What the posting body really says about location (from location_enrichment)
+                "location_details": job.location_details.summary if job.location_details else None,
                 "link": job.url,
                 "match_reason": filter_check['reason'],                
                 "total_score": filter_check['total_score'],
@@ -98,7 +101,7 @@ async def main(days_since_job_posted: int,
 
     return matched_results
 
-async def scrape(days_since_job_posted:int, send_notification:bool = False):
+async def scrape(days_since_job_posted:int, send_notification:bool = False, enrich_location:bool = True):
     debug.clean_output_folder()
 
     db.create_job_table()
@@ -117,6 +120,13 @@ async def scrape(days_since_job_posted:int, send_notification:bool = False):
     with open(globals.SCRAPED_JOBS_PATH, "w", encoding="utf-8") as f:
         f.write(json_str)
     db.insert_jobs(all_found_jobs)
+
+    # Read each new posting with Gemini to find where the job can really be done from
+    if enrich_location:
+        try:
+            location_enrichment.enrich_pending_jobs(days_since_job_posted)
+        except Exception as e:
+            log(f"{Fore.YELLOW}[WARNING] Location enrichment failed, jobs keep their card location{Style.RESET_ALL} - {e}")
 
     log(f"\n===== SCRAPE COMPLETE =====\n Scraped {Fore.GREEN}{len(all_found_jobs_dict)}{Style.RESET_ALL} jobs to '{globals.SCRAPED_JOBS_PATH}'")
 

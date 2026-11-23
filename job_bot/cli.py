@@ -20,6 +20,7 @@ def scrape(
     max_days: int = typer.Option(15,"--max-days","-d", help="Ignore postings older than N days"),    
     profiling: bool = typer.Option(False,"--profiling","-e", help="Wether to profile the app"),
     send_notification: bool = typer.Option(False,"--notification","-n", help="Wether to send a discord notification when scraping ends"),
+    enrich_location: bool = typer.Option(True,"--enrich-location/--no-enrich-location", help="Use Gemini to read each new job's real location after scraping"),
 ):
     from . import JobBot
     if profiling:
@@ -27,13 +28,13 @@ def scrape(
         profiler.start_profiling()
         try:
             asyncio.run(
-                JobBot.scrape(max_days,send_notification)
+                JobBot.scrape(max_days,send_notification,enrich_location)
             )
         finally:
             profiler.end_profiling()
     else:
         asyncio.run(
-            JobBot.scrape(max_days,send_notification)
+            JobBot.scrape(max_days,send_notification,enrich_location)
         )        
 
 @app.command()
@@ -43,10 +44,11 @@ def scrape_and_run(
     profiling: bool = typer.Option(False,"--profiling","-e", help="Wether to profile the app"),
     hiring_profile: str = typer.Option("test","--profile","-p", help="Which profile to use a filter"),
     send_notification: bool = typer.Option(False,"--notification","-n", help="Wether to send a discord notification when pipeline ends"),
+    enrich_location: bool = typer.Option(True,"--enrich-location/--no-enrich-location", help="Use Gemini to read each new job's real location after scraping"),
 ):
     async def scrape_and_run():
         from . import JobBot
-        await JobBot.scrape(max_days,send_notification)
+        await JobBot.scrape(max_days,send_notification,enrich_location)
         await JobBot.main(max_days,hiring_profile,write_cover_letters,send_notification)
 
     if profiling:
@@ -64,6 +66,16 @@ def scrape_and_run(
         )    
     
     
+
+@app.command()
+def enrich_locations(
+    max_days: int = typer.Option(15,"--max-days","-d", help="Only jobs posted in the last N days"),
+    max_jobs: int = typer.Option(-1,"--max-jobs","-m", help="Stop after N jobs (-1 = all)"),
+):
+    """Run only the Gemini location step on jobs already in the DB that don't have it yet."""
+    from . import db, location_enrichment
+    db.create_job_table()
+    location_enrichment.enrich_pending_jobs(max_days, max_jobs if max_jobs >= 0 else None)
 
 @app.command()
 def serve(

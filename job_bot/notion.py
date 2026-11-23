@@ -155,6 +155,8 @@ def update_notion_database(json_text:str)-> int :
             match_reason = item.get("match_reason", "")
                     
             job_location = item.get("location", "Anywhere")
+            if item.get("location_details"):
+                job_location = f"{job_location} → {item['location_details']}"
 
             is_repeated = url_exists_in_notion(item.get("link",""))
             if is_repeated:

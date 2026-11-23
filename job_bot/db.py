@@ -8,6 +8,7 @@ from colorama import Fore, Style
 
 from .debug import log
 from .job_model import JobModel
+from .location_model import LocationDetailsModel
 from . import globals
 
 DATABASE_NAME = f"{globals.base_dir}/db/scraped_jobs.db"
@@ -77,14 +78,71 @@ def create_job_table():
                 location TEXT,
                 date_posted DATE,
                 description TEXT,
-                scraped_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                scraped_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                location_details TEXT,
+                location_enriched_at TIMESTAMP
             )
         """)
+        _migrate_jobs_table(cursor)
         conn.commit()
         conn.close()
         log(f"Job table created successfully")
     except Exception as e:
         log(f"Error when creating jobs table - {e}")
+
+def _migrate_jobs_table(cursor):
+    """Adds columns introduced after the table was first created (SQLite has no ADD COLUMN IF NOT EXISTS)."""
+    existing_columns = {row[1] for row in cursor.execute("PRAGMA table_info(jobs)")}
+    if not existing_columns:
+        return  # table not created yet
+    new_columns = {
+        "location_details": "TEXT",          # LocationDetailsModel as JSON, written by location_enrichment
+        "location_enriched_at": "TIMESTAMP",
+    }
+    for column, column_type in new_columns.items():
+        if column not in existing_columns:
+            cursor.execute(f"ALTER TABLE jobs ADD COLUMN {column} {column_type}")
+            log(f"Added column jobs.{column}")
+
+def _parse_location_details(raw:str):
+    if not raw:
+        return None
+    try:
+        return LocationDetailsModel.model_validate_json(raw)
+    except Exception as e:
+        log(f"Invalid location_details in DB, ignoring it - {e}")
+        return None
+
+def get_jobs_without_location_details(days_since_job_posted:int = 30):
+    limit_date =  datetime.now() - timedelta(days=days_since_job_posted)
+    pending:list[JobModel] = []
+    try:
+        conn = sqlite3.connect(DATABASE_NAME)
+        cursor = conn.cursor()
+        _migrate_jobs_table(cursor)
+        cursor.execute("""
+            SELECT url,source_site,title,company,location,date_posted,description FROM jobs
+            WHERE location_details IS NULL AND DATE(date_posted) >= DATE(?)
+            ORDER BY scraped_at DESC;
+        """,(limit_date,))
+        for url,source_site,title,company,location,date_posted,description in cursor.fetchall():
+            pending.append(JobModel(url=url,source_site=source_site,title=title,company=company,location=location,date_posted=date_posted,description=description))
+        conn.commit()
+        conn.close()
+    except Exception as e:
+        log(f"Error getting jobs without location details - {e}")
+    return pending
+
+def update_location_details(url:str, details:LocationDetailsModel):
+    conn = sqlite3.connect(DATABASE_NAME)
+    try:
+        conn.execute(
+            "UPDATE jobs SET location_details = ?, location_enriched_at = CURRENT_TIMESTAMP WHERE url = ?",
+            (details.model_dump_json(), url),
+        )
+        conn.commit()
+    finally:
+        conn.close()
 
 def get_jobs(days_since_job_posted:int = 30):    
     limit_date =  datetime.now() - timedelta(days=days_since_job_posted)
@@ -92,12 +150,14 @@ def get_jobs(days_since_job_posted:int = 30):
     try:
         conn = sqlite3.connect(DATABASE_NAME)
         cursor = conn.cursor()
+        _migrate_jobs_table(cursor)  # DBs created before location enrichment existed
         cursor.execute("""
-            SELECT url,title,company,location,date_posted,description from jobs WHERE DATE(date_posted) >= DATE(?);
+            SELECT url,title,company,location,date_posted,description,location_details from jobs WHERE DATE(date_posted) >= DATE(?);
         """,(limit_date,))
         for row in cursor:
-            url,title,company,location,date_posted,description = row
-            job = JobModel(url=url,title=title,company=company,location=location,date_posted=date_posted,description=description)
+            url,title,company,location,date_posted,description,location_details = row
+            job = JobModel(url=url,title=title,company=company,location=location,date_posted=date_posted,description=description,
+                           location_details=_parse_location_details(location_details))
             all_jobs.append(job)
 
         conn.commit()

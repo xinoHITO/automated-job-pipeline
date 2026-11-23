@@ -158,7 +158,9 @@
     "any",    
     "any location"
   ],
-  "require_remote":true,  
+  "require_remote":true,
+  "utc_offset": -3,
+  "timezone_tolerance_hours": 2,  
   "locations": [
     "Brazil",
     "Full-Time"
