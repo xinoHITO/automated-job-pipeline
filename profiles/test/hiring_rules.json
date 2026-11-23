@@ -149,12 +149,11 @@
     "globe",
     "(anywhere)",
     "worldwide",
-    "any",    
     "any location"
   ],
   "require_remote":true,
-  "utc_offset": -3,
-  "timezone_tolerance_hours": 2,  
+  "utc_offset": -5,
+  "timezone_tolerance_hours": 3,  
   "locations": [
     "Brazil",
     "Argentina"

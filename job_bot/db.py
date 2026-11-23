@@ -193,14 +193,7 @@ def insert_jobs(new_jobs:list[JobModel]):
                                             INSERT INTO jobs (id,url,source_site,title,company,location,date_posted,description) 
                                             VALUES (?,?,?,?,?,?,?,?)
                                             ON CONFLICT(url)
-                                            DO UPDATE SET
-                                                title=excluded.title, 
-                                                company=excluded.company, 
-                                                source_site=excluded.source_site,
-                                                location=excluded.location, 
-                                                date_posted=excluded.date_posted,
-                                                description=excluded.description,
-                                                scraped_at=CURRENT_TIMESTAMP;
+                                            DO NOTHING;
                                             """
                                             ,(new_job_id ,new_job.url,new_job.source_site,new_job.title,new_job.company,new_job.location,standarized_date,new_job.description)
                                             )

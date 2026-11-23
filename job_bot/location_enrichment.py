@@ -165,18 +165,18 @@ def fetch_page_text(url: str, timeout: int = 30) -> str | None:
     return text or None
 
 
-def _build_prompt(job: JobModel, body: str) -> str:
-    return PROMPT_TEMPLATE.format(
-        title=job.title,
-        company=job.company,
-        card_location=job.location or "unknown",
-        url=job.url,
-        body=body,
-    )
-
-
 def enrich_job_location(job: JobModel, client=None) -> LocationDetailsModel:
     """Returns the real location details of a job. Raises on failure."""
+        
+    def _build_prompt(job: JobModel, body: str) -> str:
+        return PROMPT_TEMPLATE.format(
+            title=job.title,
+            company=job.company,
+            card_location=job.location or "unknown",
+            url=job.url,
+            body=body,
+        )
+
     if client is None:
         from google.genai import Client
         client = Client()
@@ -210,7 +210,7 @@ def enrich_job_location(job: JobModel, client=None) -> LocationDetailsModel:
     return details
 
 
-def is_enabled() -> bool:
+def is_enrichment__enabled() -> bool:
     if os.environ.get("LOCATION_ENRICHMENT", "true").lower() in ("0", "false", "no", "off"):
         return False
     return bool(os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY"))
@@ -224,7 +224,7 @@ def enrich_pending_jobs(days_since_job_posted: int, max_jobs: int | None = None,
     """
     from . import db
 
-    if not is_enabled():
+    if not is_enrichment__enabled():
         log(f"{Fore.YELLOW}[SKIP] Location enrichment disabled (set GEMINI_API_KEY, or LOCATION_ENRICHMENT=false to silence){Style.RESET_ALL}")
         return 0
 

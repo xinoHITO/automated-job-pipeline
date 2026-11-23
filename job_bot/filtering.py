@@ -244,7 +244,7 @@ def run_hiring_rules(hiring_rules_model: HiringRulesModel,job_title:str,job_desc
     #insta-win in title just find one and go
     for target_keyword in title_instant_win_keywords:
         if target_keyword.lower() in job_title.lower():    
-            return {"match_status": "MATCH", "reason": f"Found insta-win keyword [{target_keyword}] in job title{location_reason}", "total_score":100}            
+            return {"match_status": "MATCH", "reason": f"Found insta-win keyword [{target_keyword}] in job title | {location_reason}", "total_score":100}            
 
     if job_description is not None and len(job_description.strip()) > 0:
         #title_target_keyword - if insta-win title keywords are not in the title then check for regular target title keywords. If they are then check for description keywords
@@ -264,12 +264,12 @@ def run_hiring_rules(hiring_rules_model: HiringRulesModel,job_title:str,job_desc
                                 break                
                     final_score += score_delta
                 if final_score >= required_job_score:
-                    return {"match_status": "MATCH", "reason": f"Found title keyword [{title_target_keyword}] and [{", ".join(matched_keywords)}] keywords in description{location_reason}", "total_score":final_score}
+                    return {"match_status": "MATCH", "reason": f"Found title keyword [{title_target_keyword}] and [{", ".join(matched_keywords)}] keywords in description | {location_reason}", "total_score":final_score}
                 else:
                     return {"match_status": "NO MATCH", "reason": f"Not enough score. Found title keyword [{title_target_keyword}] and [{", ".join(matched_keywords)}] keywords in description", "total_score":final_score}
     else:
         for title_target_keyword in title_target_keywords:
             if title_target_keyword.lower().strip() in job_title.lower().strip():
-                return {"match_status": "MATCH", "reason": f"Found title keyword [{title_target_keyword}]. No description provided{location_reason}", "total_score":required_job_score}
+                return {"match_status": "MATCH", "reason": f"Found title keyword [{title_target_keyword}]. No description provided | {location_reason}", "total_score":required_job_score}
     
     return {"match_status": "NO MATCH", "reason": "Couldn't find any target keywords in title nor description", "total_score":0}
