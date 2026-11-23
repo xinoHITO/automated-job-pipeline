@@ -45,7 +45,11 @@ Examples of what to look for:
 
 Rules:
 - Use only what the posting says. Do not guess from the company's HQ.
-- If the body says nothing beyond the card location, copy what the card says and set confidence to "low".
+- The card location is valid information too (e.g. "US/Canada time zones", "Remote - EU"). If the body adds nothing, build the answer from the card.
+- confidence is how sure you are about the final answer, using the card AND the body:
+  "high" = a clear statement (in the card or the body) of countries, regions, timezones or worldwide;
+  "medium" = inferred from partial hints (payroll entity, office city, salary currency...);
+  "low" = no usable location information at all (e.g. the card only says "Remote" or is empty and the body says nothing).
 - Countries in English (e.g. "Germany", "United States", "Brazil").
 - UTC offsets are numbers in hours (e.g. EST = -5, CET = 1, IST = 5.5). For "overlap N hours with X", widen the range accordingly.
 - evidence: up to 3 short exact quotes from the posting.

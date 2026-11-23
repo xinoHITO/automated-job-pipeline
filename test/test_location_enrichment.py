@@ -62,9 +62,19 @@ def test_hybrid_rejected_when_remote_required(rules):
     assert run_hiring_rules(rules, "Unity Developer", LONG_DESCRIPTION, "Remote - Brazil", d)["match_status"] == "NO MATCH"
 
 
-def test_low_confidence_falls_back_to_card_location(rules):
-    d = details(allowed_countries=["Germany"], confidence="low")
+def test_low_confidence_without_constraints_falls_back_to_card_location(rules):
+    d = details(work_mode="unknown", confidence="low")
     assert run_hiring_rules(rules, "Unity Developer", LONG_DESCRIPTION, "Remote (Anywhere)", d)["match_status"] == "MATCH"
+    assert run_hiring_rules(rules, "Unity Developer", LONG_DESCRIPTION, "Remote - France", d)["match_status"] == "NO MATCH"
+
+
+def test_low_confidence_with_timezone_is_still_used(rules):
+    # workwithindies card: "US/Canada time zones" (no "remote" in the location text), body says nothing
+    d = details(work_mode="unknown", confidence="low", any_country_within_timezone=True,
+                allowed_countries=["United States", "Canada"],
+                timezone_min_utc_offset=-8, timezone_max_utc_offset=-5, summary="US/Canada time zones")
+    result = run_hiring_rules(rules, "Unity Gameplay & Tools Programmer", LONG_DESCRIPTION, "US/Canada time zones", d)
+    assert result["match_status"] == "MATCH", result["reason"]
 
 
 def test_without_details_behaviour_is_unchanged(rules):

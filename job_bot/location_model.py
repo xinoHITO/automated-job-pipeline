@@ -49,10 +49,21 @@ class LocationDetailsModel(BaseModel):
         description="Exact sentences from the posting that support the answer (max 3).",
     )
     confidence: Literal["high", "medium", "low"] = Field(
-        description="'low' when the posting body says nothing about location beyond the card."
+        description="'high' for a clear statement in the card or body, 'medium' when inferred from hints, 'low' when there is no usable location information."
     )
     # Filled in by the pipeline, not by the LLM.
     source: Optional[Literal["description", "url", "url_local_fetch"]] = None
 
+    def has_concrete_constraint(self) -> bool:
+        return bool(
+            self.is_worldwide
+            or self.allowed_countries
+            or self.allowed_regions
+            or self.timezone_min_utc_offset is not None
+            or self.timezone_max_utc_offset is not None
+        )
+
     def is_conclusive(self) -> bool:
-        return self.confidence != "low"
+        # A "low" answer that still names countries, regions or a timezone range is usable:
+        # it usually means the info came from the card, not that it is wrong.
+        return self.confidence != "low" or self.has_concrete_constraint()
