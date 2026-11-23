@@ -45,7 +45,7 @@ Examples of what to look for:
 
 Rules:
 - Use only what the posting says. Do not guess from the company's HQ.
-- The card location is valid information too (e.g. "US/Canada time zones", "Remote - EU"). If the body adds nothing, build the answer from the card.
+- The card location is valid information too (e.g. "US/Canada time zones", "Remote - EU"). The body is priority over the card but if the body adds nothing, build the answer from the card.
 - confidence is how sure you are about the final answer, using the card AND the body:
   "high" = a clear statement (in the card or the body) of countries, regions, timezones or worldwide;
   "medium" = inferred from partial hints (payroll entity, office city, salary currency...);
