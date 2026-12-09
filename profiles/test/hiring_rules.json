@@ -14,7 +14,7 @@
   "title_exclude_keywords": [
     "artist",
     "animator",
-	"designer",
+	  "designer",
     "ui designer",
     "ux designer",
     "producer",
@@ -153,7 +153,7 @@
   ],
   "require_remote":true,
   "utc_offset": -5,
-  "timezone_tolerance_hours": 3,  
+  "timezone_tolerance_hours": 4,  
   "locations": [
     "Brazil",
     "Argentina"

@@ -124,7 +124,9 @@ async def scrape(days_since_job_posted:int, send_notification:bool = False, enri
     # Read each new posting with Gemini to find where the job can really be done from
     if enrich_location:
         try:
-            location_enrichment.enrich_pending_jobs(days_since_job_posted)
+            enriched_jobs = location_enrichment.enrich_pending_jobs(days_since_job_posted)        
+            if enriched_jobs is not None and len(enriched_jobs) > 0:
+                all_found_jobs = enriched_jobs
         except Exception as e:
             log(f"{Fore.YELLOW}[WARNING] Location enrichment failed, jobs keep their card location{Style.RESET_ALL} - {e}")
 

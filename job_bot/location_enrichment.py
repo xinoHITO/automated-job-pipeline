@@ -221,7 +221,7 @@ def is_enrichment__enabled() -> bool:
 
 
 def enrich_pending_jobs(days_since_job_posted: int, max_jobs: int | None = None,
-                        sleep_time: float = SLEEP_BETWEEN_REQUESTS) -> int:
+                        sleep_time: float = SLEEP_BETWEEN_REQUESTS) -> list[JobModel]:
     """Enriches every job in the DB that has no location details yet. Returns how many were enriched.
 
     Failed jobs keep location_details = NULL, so they are retried on the next run.
@@ -239,7 +239,7 @@ def enrich_pending_jobs(days_since_job_posted: int, max_jobs: int | None = None,
         pending = pending[:max_jobs]
     log(f"\n===== LOCATION ENRICHMENT: {len(pending)} jobs =====")
     if not pending:
-        return 0
+        return None
 
     from google.genai import Client
     client = Client()
@@ -248,6 +248,7 @@ def enrich_pending_jobs(days_since_job_posted: int, max_jobs: int | None = None,
         log(f"[{idx+1}/{len(pending)}] Location of {Fore.YELLOW}{job.title}{Style.RESET_ALL} @ {Fore.CYAN}{job.company}{Style.RESET_ALL} (card: {job.location})")
         try:
             details = enrich_job_location(job, client)
+            job.location_details = details.summary
             db.update_location_details(job.url, details)
             enriched += 1
             log(f" └──> {Fore.GREEN}{details.summary}{Style.RESET_ALL} [{details.confidence}, from {details.source}]")
@@ -257,4 +258,4 @@ def enrich_pending_jobs(days_since_job_posted: int, max_jobs: int | None = None,
             time.sleep(sleep_time)
 
     log(f"===== LOCATION ENRICHMENT DONE: {enriched}/{len(pending)} =====")
-    return enriched
+    return pending
