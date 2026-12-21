@@ -30,6 +30,7 @@ The whole system is driven by **declarative JSON configuration** — adding a ne
 - **Deep crawling**: visits each posting's detail page to extract the full description and posting date.
 - **Smart filtering**: posting-age cutoff, plus **two-layer deduplication** — in-memory hash set during the run + Notion API check for historical data — before spending resources on deep crawls.
 - **Rule-based scoring engine**: a configurable scoring matrix (`config/hiring_rules.example.json`) — weighted criteria, keyword gates, instant-reject lists.
+- **AI location check**: after scraping, Gemini reads each new posting (or opens its URL when no description was scraped) to find where the job can *really* be done from — e.g. a "Global" card that is Germany-only, or a "Remote - US" card that accepts any country in a US-compatible timezone. The filter uses that instead of the card location.
 - **AI cover letters**: generated with Google Gemini, grounded in the candidate's resume/portfolio PDFs and a personal template.
 - **Resilient LLM integration**: exponential-backoff retries, selective retry on HTTP 429/5xx, and automatic fallback to a backup model.
 - **Memory profiling**: tracks Python + Chromium footprint during scraping runs (psutil).
@@ -117,16 +118,15 @@ Next don't forget to fill in the values inside .env! Here's a list of what you n
 | `NOTION_TOKEN` | Notion integration token (results database) |
 | `DATABASE_ID` | Target Notion database ID |
 | `DATA_SOURCE_ID` | Notion data source ID |
-| `GEMINI_API_KEY` | Optional: Google Gemini API key (cover letters) |
+| `GEMINI_API_KEY` | Optional: Google Gemini API key (location check + cover letters) |
+| `LOCATION_ENRICHMENT` | Optional: set to `false` to skip the Gemini location check after scraping (default `true`) |
+| `LOCATION_ENRICHMENT_MAX_JOBS` | Optional: max jobs checked per run (default: all new jobs) |
 | `DISCORD_WEBHOOK_URL` | Optional: notifications on run completion |
-| `CV_FILE` | Path to your resume PDF (default: `data/resume.pdf`) |
-| `PORTFOLIO_FILE` | Path to your portfolio PDF (default: `data/portfolio.pdf`) |
-| `COVER_LETTER_TEMPLATE` | Cover letter template path (default: `config/coverLetterTemplate.example.txt`) |
 | `API_SECRET_TOKEN` | Shared secret for API auth — clients must send it as the `X-API-Key` header on `POST /run` (API mode only) |
 | `MAX_CONCURRENT_TICKETS` | Max pipeline runs processed at the same time (default: `2`) (API mode only)|
 | `SLEEP_AFTER_RUN` | For cron jobs (through `run_daily.sh`) set to `1` if you want the host to go to sleep after running the pipeline|
 
-> The PDFs in `data/` are **fictional samples** so the project runs out of the box. Point `CV_FILE`/`PORTFOLIO_FILE` at your own documents.
+> The PDFs in `data/` are **fictional samples** so the project runs out of the box. Fill the `data/` folder with your own documents (cvs,portfolios,etc)
 
 ### Run the pipeline
 
@@ -279,6 +279,24 @@ Each site is one entry in the scraping rules file. No Python required:
   { "description": "Close modal", "position": { "x": 0, "y": 0 } }
 ]
 ```
+
+### AI location check
+
+After every scrape, `job_bot/location_enrichment.py` asks Gemini to read each job that has no location details yet:
+
+1. If the scraper got a description, Gemini reads it (structured JSON output).
+2. If not, Gemini opens the job URL itself (`url_context` tool). If it can't, the page is fetched locally and sent as text.
+
+The result is stored as JSON in `jobs.location_details` (SQLite): work mode, worldwide or not, allowed countries/regions, excluded countries, accepted UTC offset range, whether any country in that timezone is fine, a short summary, quoted evidence and a confidence level. Failed jobs stay `NULL` and are retried on the next run.
+
+When the details are conclusive (confidence not `low`), the hiring rules use them instead of the card location. Two optional fields in `hiring_rules.json` enable the timezone check:
+
+```json
+"utc_offset": -3,
+"timezone_tolerance_hours": 2
+```
+
+Run only this step on jobs already in the DB with `python -m job_bot enrich-locations --max-days 15`.
 
 ### Scoring matrix
 

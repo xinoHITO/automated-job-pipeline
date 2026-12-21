@@ -19,3 +19,8 @@ class HiringRulesModel(BaseModel):
     require_remote: Optional[bool] = False
     insta_win_locations: List[str]
     locations: List[str]
+    # Candidate's UTC offset in hours (e.g. -3 for Brazil/Argentina). Used with the
+    # AI location details when a job accepts "any country within a timezone".
+    utc_offset: Optional[float] = None
+    # Extra hours accepted outside the job's timezone range.
+    timezone_tolerance_hours: float = 0

@@ -1,7 +1,6 @@
 import os
 import asyncio
 import json
-# api.py — Job Pipeline as a service
 from fastapi import FastAPI, BackgroundTasks, HTTPException, Request, Security
 from fastapi.security import APIKeyHeader
 import secrets
@@ -34,6 +33,7 @@ concurrency_limiter = asyncio.Semaphore(MAX_CONCURRENT_TICKETS)
 # ── Schemas (documentación + validación automática en /docs) ──
 class RunRequest(BaseModel):
     max_days: int = 15
+    hiring_profile:str = "test"
     write_cover_letters: bool = False
     profiling:bool = False
     send_notification: bool = False
@@ -113,7 +113,7 @@ async def run_pending_tickets():
     conn = sqlite3.connect("tickets.db")
     cursor = conn.cursor()
     try:
-        cursor.execute("UPDATE tickets SET status = 'in queue' WHERE status = 'running' OR status = 'failed'")
+        cursor.execute("UPDATE tickets SET status = 'in queue' WHERE status = 'running'")
         print(f"Rows marked for queue: {cursor.rowcount}")
 
         cursor.execute("SELECT id,params FROM tickets WHERE status = 'in queue'")
@@ -148,11 +148,11 @@ async def _run_pipeline(req: RunRequest, ticket_id:str):
             if req.profiling:
                 profiler.start_profiling()
                 try:
-                    result = await JobBot.main(req.max_days,req.write_cover_letters,send_notification=req.send_notification) or []
+                    result = await JobBot.main(req.max_days,req.hiring_profile,req.write_cover_letters,send_notification=req.send_notification) or []
                 finally:
                     profiler.end_profiling()
             else:
-                result = await JobBot.main(req.max_days,req.write_cover_letters,send_notification=req.send_notification)
+                result = await JobBot.main(req.max_days,req.hiring_profile,req.write_cover_letters,send_notification=req.send_notification)
             ticket_result = json.dumps(result, indent=2, ensure_ascii=False)
             update_ticket_status(ticket_id,"done",result=ticket_result)
 
@@ -162,12 +162,12 @@ async def _run_pipeline(req: RunRequest, ticket_id:str):
 api_key_header = APIKeyHeader(name="X-API-Key", auto_error=False)
 
 # ── Endpoints ──
-@app.post("/run", status_code=202)
+
+@app.post("/run", status_code=200)
 def run(run_config: RunRequest,
          background: BackgroundTasks, 
          request:Request,
          x_api_key: str = Security(api_key_header)):
-    #API_SECRET_TOKEN = os.environ.get("API_SECRET_TOKEN")
     if API_SECRET_TOKEN is None:
         raise HTTPException(
             status_code=403,
@@ -186,23 +186,26 @@ def run(run_config: RunRequest,
     # Get the base domain dynamically (e.g., "http://127.0.0.1:8080")
     base_url = str(request.base_url)     
     # Strip any trailing slash and build the full status path cleanly
-    poll_url = f"{base_url.rstrip('/')}/status?ticket_id={new_ticket_id}"
+    poll_url = f"{base_url.rstrip('/')}/jobs?ticket_id={new_ticket_id}"
 
     return {"id":new_ticket_id,"status": "in queue","poll_url":poll_url}
 
-@app.get("/status")
-def status(ticket_id:str):
-    ticket = get_ticket(ticket_id)
-
-    if ticket is None:
-        raise HTTPException(status_code=404, detail="Ticket not found")
-
-    return {"id:":ticket_id, "status":ticket["status"], "result":ticket["result"]}
+@app.get("/health")
+def health():
+    return "server is ok"
 
 @app.get("/jobs")
 def jobs(ticket_id:str, min_score: int = 0):
     """Last pipeline results, optionally filtered by score."""
     ticket = get_ticket(ticket_id)
-    result = json.loads(ticket["result"])
-    filtered = [j for j in result if int(j.get("total_score", 0)) >= min_score]
-    return {"count": len(filtered), "jobs": filtered}
+    
+    if ticket is None:
+        raise HTTPException(status_code=404, detail="Ticket not found")
+
+    status = ticket["status"]
+    if status != "done":
+        return {"id:":ticket_id, "status":ticket["status"], "result":ticket["result"]}
+    else:
+        result = json.loads(ticket["result"])
+        filtered = [j for j in result if int(j.get("total_score", 0)) >= min_score]
+        return {"count": len(filtered), "jobs": filtered}   

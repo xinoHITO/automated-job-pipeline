@@ -12,6 +12,8 @@ from . import coverletterwriter as coverletterwriter
 from . import globals
 
 from .hiring_rules import HiringRulesModel
+from .location_model import LocationDetailsModel
+from .location_matching import check_location_details
 
 from .debug import write_debug_file
 from .debug import log
@@ -180,7 +182,8 @@ def run_quick_filter(model_name, job_item,rules_cfg):
         log(f"[ERROR] Quick filter fail: {e}")
         return {"match_status": "NO_MATCH", "reason": str(e)}
 
-def run_hiring_rules(hiring_rules_path,job_title:str,job_description:str,job_location:str):
+def run_hiring_rules(hiring_rules_model: HiringRulesModel,job_title:str,job_description:str,job_location:str,
+                     location_details: LocationDetailsModel | None = None):
     def is_keyword_in_text(text:str, keyword:str):
         if text is None:
             return False
@@ -195,19 +198,6 @@ def run_hiring_rules(hiring_rules_path,job_title:str,job_description:str,job_loc
             
         return False
     
-    
-    hiring_rules_model: HiringRulesModel = None
-    try:
-        with open(hiring_rules_path, "r") as r:
-            hiring_rules_model = HiringRulesModel.model_validate_json(r.read())
-
-    except Exception as write_err:
-        log(f"[ERROR] Could read hiring rules JSON file: {write_err}")
-    if not hiring_rules_model:
-        raise RuntimeError(
-                f"Error when reading hiring rules JSON file"
-            )
-
     title_instant_win_keywords = hiring_rules_model.title_instant_win_keywords
     title_target_keywords = hiring_rules_model.title_target_keywords
     title_exclude_keywords = hiring_rules_model.title_exclude_keywords
@@ -217,14 +207,20 @@ def run_hiring_rules(hiring_rules_path,job_title:str,job_description:str,job_loc
     require_remote = hiring_rules_model.require_remote
     insta_win_locations = hiring_rules_model.insta_win_locations
     
-
     #if the title contains the exclude words... bail out
     for exclude_keyword in title_exclude_keywords:
-       if exclude_keyword.lower() in job_title.lower():
-              return {"match_status": "NO MATCH", "reason": f"Job title contains \"{exclude_keyword}\" exclude keyword", "total_score":0}            
+       if is_keyword_in_text(job_title.lower(),exclude_keyword.lower()):
+              return {"match_status": "NO MATCH", "reason": f"Job title contains [{exclude_keyword}] exclude keyword", "total_score":0}            
 
+    location_reason = ""
+    if location_details is not None and location_details.is_conclusive():
+        #the AI read the full posting: trust it over the job card location
+        location_check = check_location_details(hiring_rules_model, location_details)
+        if not location_check.passed:
+            return {"match_status": "NO MATCH", "reason": location_check.reason, "total_score":0}
+        location_reason = f" | {location_check.reason}"
     #if insta-win location is found then we skip the rest of location check
-    if not any(insta_win_location.lower().strip() in job_location.lower().strip() for insta_win_location in insta_win_locations):
+    elif not any(insta_win_location.lower().strip() in job_location.lower().strip() for insta_win_location in insta_win_locations):
         #not a insta-win location so we do a normal location check
         #check if it's remote
         is_work_mode_correct = True
@@ -238,22 +234,22 @@ def run_hiring_rules(hiring_rules_path,job_title:str,job_description:str,job_loc
             if job_location.lower().strip() == "remote":
                 locations.append("remote")
             if not any(location.lower().strip() in job_location.lower().strip() for location in locations):
-                return {"match_status": "NO MATCH", "reason": f"Job location \"{job_location}\" is not appropiate", "total_score":0}
+                return {"match_status": "NO MATCH", "reason": f"Job location [{job_location}] is not appropiate", "total_score":0}
         else:
             if require_remote:
-                return {"match_status": "NO MATCH", "reason": f"Job is not remote", "total_score":0}
+                return {"match_status": "NO MATCH", "reason": f"Job location [{job_location}] is not remote", "total_score":0}
             else:
-                return {"match_status": "NO MATCH", "reason": f"Job is remote and we're looking for on-site", "total_score":0}
+                return {"match_status": "NO MATCH", "reason": f"Job location [{job_location}] is remote and we're looking for on-site", "total_score":0}
        
     #insta-win in title just find one and go
     for target_keyword in title_instant_win_keywords:
-        if target_keyword.lower() in job_title.lower():    
-            return {"match_status": "MATCH", "reason": f"Found insta-win keyword \"{target_keyword}\" in job title", "total_score":100}            
+        if is_keyword_in_text(job_title.lower().strip(),target_keyword.lower().strip()):
+            return {"match_status": "MATCH", "reason": f"Found insta-win keyword [{target_keyword}] in job title | {location_reason}", "total_score":100}            
 
     if job_description is not None and len(job_description.strip()) > 0:
         #title_target_keyword - if insta-win title keywords are not in the title then check for regular target title keywords. If they are then check for description keywords
         for title_target_keyword in title_target_keywords:
-            if title_target_keyword.lower() in job_title.lower():
+            if is_keyword_in_text(job_title.lower(),title_target_keyword.lower()):            
                 final_score = 0
                 matched_keywords = []
                 for scoring_rule in scoring_rules:
@@ -268,12 +264,12 @@ def run_hiring_rules(hiring_rules_path,job_title:str,job_description:str,job_loc
                                 break                
                     final_score += score_delta
                 if final_score >= required_job_score:
-                    return {"match_status": "MATCH", "reason": f"Found title keyword \"{title_target_keyword}\" and [{", ".join(matched_keywords)}] keywords in description", "total_score":final_score}
+                    return {"match_status": "MATCH", "reason": f"Found title keyword [{title_target_keyword}] and [{", ".join(matched_keywords)}] keywords in description | {location_reason}", "total_score":final_score}
                 else:
-                    return {"match_status": "NO MATCH", "reason": f"Not enough score. Found title keyword \"{title_target_keyword}\" and [{", ".join(matched_keywords)}] keywords in description", "total_score":final_score}
+                    return {"match_status": "NO MATCH", "reason": f"Not enough score. Found title keyword [{title_target_keyword}] and [{", ".join(matched_keywords)}] keywords in description", "total_score":final_score}
     else:
         for title_target_keyword in title_target_keywords:
-            if title_target_keyword.lower().strip() in job_title.lower().strip():
-                return {"match_status": "MATCH", "reason": f"Found title keyword \"{title_target_keyword}\". No description provided", "total_score":required_job_score}
+            if is_keyword_in_text(job_title.lower().strip(),title_target_keyword.lower().strip()):
+                return {"match_status": "MATCH", "reason": f"Found title keyword [{title_target_keyword}]. No description provided | {location_reason}", "total_score":required_job_score}
     
     return {"match_status": "NO MATCH", "reason": "Couldn't find any target keywords in title nor description", "total_score":0}
