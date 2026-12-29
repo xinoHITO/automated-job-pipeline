@@ -148,11 +148,11 @@ async def _run_pipeline(req: RunRequest, ticket_id:str):
             if req.profiling:
                 profiler.start_profiling()
                 try:
-                    result = await JobBot.main(req.max_days,req.hiring_profile,req.write_cover_letters,send_notification=req.send_notification) or []
+                    result = await JobBot.run_profile(req.max_days,req.hiring_profile,req.write_cover_letters,send_notification=req.send_notification) or []
                 finally:
                     profiler.end_profiling()
             else:
-                result = await JobBot.main(req.max_days,req.hiring_profile,req.write_cover_letters,send_notification=req.send_notification)
+                result = await JobBot.run_profile(req.max_days,req.hiring_profile,req.write_cover_letters,send_notification=req.send_notification)
             ticket_result = json.dumps(result, indent=2, ensure_ascii=False)
             update_ticket_status(ticket_id,"done",result=ticket_result)
 

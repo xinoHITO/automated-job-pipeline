@@ -18,7 +18,7 @@ from .job_model import JobModel
 #from .db import create_job_table, get_jobs, insert_jobs
 from . import db
 
-async def main(days_since_job_posted: int,
+async def run_profile(days_since_job_posted: int,
          profile_name:str,
          write_cover_letter:bool,
          send_notification:bool = False
@@ -100,6 +100,22 @@ async def main(days_since_job_posted: int,
         notification.send_profile_run_notification(profile, rows_added_in_notion)
 
     return matched_results
+
+async def export_jobs(days_since_job_posted: int, send_notification:bool = False):
+    log("===== JOB BOT EXPORT STARTING =====",True)
+    log(f"max_days:{days_since_job_posted}")
+    all_found_jobs = db.get_jobs(days_since_job_posted)
+    json_str = json.dumps([job.model_dump() for job in all_found_jobs],indent=2,ensure_ascii=False)
+    # Save output to project disk
+    with open(globals.SCRAPED_JOBS_PATH, "w", encoding="utf-8") as f:
+        f.write(json_str)
+    log(f"\n===== EXPORT COMPLETE =====\n Exported {Fore.GREEN}{len(all_found_jobs)}{Style.RESET_ALL} jobs to '{globals.SCRAPED_JOBS_PATH}'")
+
+    if send_notification:
+        file_paths = []
+        file_paths.append(globals.SCRAPED_JOBS_PATH)
+        notification.send_export_notification(file_paths, len(all_found_jobs))
+
 
 async def scrape(days_since_job_posted:int, send_notification:bool = False, enrich_location:bool = True):
     debug.clean_output_folder()

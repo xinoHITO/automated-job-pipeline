@@ -64,12 +64,13 @@ docker build -t playwright-scraper:latest .
 echo "🚀 Starting container..."
 docker stop my-running-container || true
 docker rm my-running-container || true
+#Run docker container
 docker run --rm --env-file .env\
     -v "$(pwd)"/scraper_logs:/app/output\
     -v scraper_db:/app/db\
     playwright-scraper:latest 
 
-# On Windows:
+# Run docker container (On Windows):
 # docker run --rm --env-file .env -v "$(PWD)/scraper_logs:/app/output" -v scraper_db:/app/db playwright-scraper:latest   
 
 #Same as previous line but in single-line to input in terminal

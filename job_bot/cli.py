@@ -12,8 +12,19 @@ def run(
 ):
     from . import JobBot
     asyncio.run(
-        JobBot.main(max_days,hiring_profile,write_cover_letters,send_notification)
+        JobBot.run_profile(max_days,hiring_profile,write_cover_letters,send_notification)
     ) 
+
+@app.command()
+def export(
+    max_days: int = typer.Option(15,"--max-days","-d", help="Ignore postings older than N days"),
+    send_notification: bool = typer.Option(False,"--notification","-n", help="Wether to send a discord notification when pipeline ends")
+):
+    from . import JobBot
+    asyncio.run(
+        JobBot.export_jobs(max_days,send_notification)
+    )
+
 
 @app.command()
 def scrape(
@@ -49,7 +60,7 @@ def scrape_and_run(
     async def scrape_and_run():
         from . import JobBot
         await JobBot.scrape(max_days,send_notification,enrich_location)
-        await JobBot.main(max_days,hiring_profile,write_cover_letters,send_notification)
+        await JobBot.run_profile(max_days,hiring_profile,write_cover_letters,send_notification)
 
     if profiling:
         from . import profiler
