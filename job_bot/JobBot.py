@@ -115,10 +115,6 @@ async def scrape(days_since_job_posted:int, send_notification:bool = False, enri
     scraping_rules = webscraper.load_scraping_rules()
     all_found_jobs_dict = await webscraper.scrape_all_job_sites(scraping_rules,days_since_job_posted)
     all_found_jobs:list[JobModel] = list(all_found_jobs_dict.values())
-    json_str = json.dumps([job.model_dump() for job in all_found_jobs],indent=2,ensure_ascii=False)
-    # Save output to project disk
-    with open(globals.SCRAPED_JOBS_PATH, "w", encoding="utf-8") as f:
-        f.write(json_str)
     db.insert_jobs(all_found_jobs)
 
     # Read each new posting with Gemini to find where the job can really be done from
@@ -130,7 +126,11 @@ async def scrape(days_since_job_posted:int, send_notification:bool = False, enri
         except Exception as e:
             log(f"{Fore.YELLOW}[WARNING] Location enrichment failed, jobs keep their card location{Style.RESET_ALL} - {e}")
 
-    log(f"\n===== SCRAPE COMPLETE =====\n Scraped {Fore.GREEN}{len(all_found_jobs_dict)}{Style.RESET_ALL} jobs to '{globals.SCRAPED_JOBS_PATH}'")
+    json_str = json.dumps([job.model_dump() for job in all_found_jobs],indent=2,ensure_ascii=False)
+    # Save output to project disk
+    with open(globals.SCRAPED_JOBS_PATH, "w", encoding="utf-8") as f:
+        f.write(json_str)
+    log(f"\n===== SCRAPE COMPLETE =====\n Scraped {Fore.GREEN}{len(all_found_jobs)}{Style.RESET_ALL} jobs to '{globals.SCRAPED_JOBS_PATH}'")
 
     if send_notification:
         file_paths = []

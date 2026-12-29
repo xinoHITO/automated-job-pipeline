@@ -56,6 +56,7 @@ def clean_file_name(file_name):
     cleaned_file_name = file_name.replace("/","_")
     cleaned_file_name = cleaned_file_name.replace(":","_")
     cleaned_file_name = cleaned_file_name.replace("/","_")
+    cleaned_file_name = cleaned_file_name.replace("\r","_")
     cleaned_file_name = cleaned_file_name.replace("\n","_")
     cleaned_file_name = cleaned_file_name.replace("\t","_")
     cleaned_file_name = cleaned_file_name.replace("\\","_")
