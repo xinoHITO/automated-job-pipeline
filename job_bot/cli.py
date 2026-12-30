@@ -76,7 +76,34 @@ def scrape_and_run(
             scrape_and_run()
         )    
     
+   
+@app.command()
+def scrape_and_export(    
+    max_days: int = typer.Option(15,"--max-days","-d", help="Ignore postings older than N days"),
+    profiling: bool = typer.Option(False,"--profiling","-e", help="Wether to profile the app"),
+    send_notification: bool = typer.Option(False,"--notification","-n", help="Wether to send a discord notification when pipeline ends"),
+    enrich_location: bool = typer.Option(True,"--enrich-location/--no-enrich-location", help="Use Gemini to read each new job's real location after scraping"),
+):
+    async def scrape_and_run():
+        from . import JobBot
+        await JobBot.scrape(max_days,send_notification,enrich_location)
+        await JobBot.export_jobs(max_days,send_notification)
+
+    if profiling:
+        from . import profiler
+        profiler.start_profiling()
+        try:
+            asyncio.run(
+                scrape_and_run()
+            )
+        finally:
+            profiler.end_profiling()
+    else:
+        asyncio.run(
+            scrape_and_run()
+        )    
     
+     
 
 @app.command()
 def enrich_locations(
